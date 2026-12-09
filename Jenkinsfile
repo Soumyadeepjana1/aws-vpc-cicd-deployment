@@ -7,6 +7,10 @@ pipeline {
         ECR_REGISTRY = '790522494803.dkr.ecr.ap-south-1.amazonaws.com'
         ECR_REPOSITORY = 'aws-vpc-python-app'
         IMAGE_TAG = "${BUILD_NUMBER}"
+
+        EC2_HOST = '13.201.117.2'
+        EC2_USER = 'ubuntu'
+        CONTAINER_NAME = 'python-web-app'
     }
 
     stages {
@@ -17,11 +21,11 @@ pipeline {
             }
         }
 
-        stage('Test Python Application') {
+        stage('Python Application Test') {
             steps {
                 sh '''
                     python3 -m py_compile aws-vpc-cicd/app/app.py
-                    echo "Python application test successful"
+                    echo "Python test successful"
                 '''
             }
         }
@@ -54,11 +58,42 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy to EC2') {
+            steps {
+                sshagent(credentials: ['ec2-ssh-key']) {
+                    sh """
+                        ssh -o StrictHostKeyChecking=no \
+                        ${EC2_USER}@${EC2_HOST} '
+                            set -e
+
+                            echo "Pulling latest image from ECR"
+
+                            sudo docker pull ${ECR_REGISTRY}/${ECR_REPOSITORY}:latest
+
+                            echo "Removing old container"
+
+                            sudo docker rm -f ${CONTAINER_NAME} || true
+
+                            echo "Starting new container"
+
+                            sudo docker run -d \
+                                --name ${CONTAINER_NAME} \
+                                --restart unless-stopped \
+                                -p 5000:5000 \
+                                ${ECR_REGISTRY}/${ECR_REPOSITORY}:latest
+
+                            echo "Deployment successful"
+                        '
+                    """
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'CI pipeline completed successfully!'
+            echo 'CI/CD Pipeline completed successfully!'
         }
 
         failure {
