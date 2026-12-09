@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -9,15 +10,19 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
             }
         }
 
-        stage('Test') {
+        stage('Test Python Application') {
             steps {
-                sh 'python3 -m py_compile app/app.py'
+                sh '''
+                    python3 -m py_compile aws-vpc-cicd/app/app.py
+                    echo "Python application test successful"
+                '''
             }
         }
 
@@ -26,7 +31,7 @@ pipeline {
                 script {
                     docker.build(
                         "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}",
-                        "app"
+                        "aws-vpc-cicd/app"
                     )
                 }
             }
@@ -42,11 +47,22 @@ pipeline {
                         def image = docker.image(
                             "${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
                         )
+
                         image.push()
                         image.push("latest")
                     }
                 }
             }
+        }
+    }
+
+    post {
+        success {
+            echo 'CI pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check Console Output.'
         }
     }
 }
